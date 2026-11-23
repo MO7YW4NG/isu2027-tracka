@@ -1,8 +1,7 @@
 # Mirage: Camera Calibration and Prior-Guided Search for Failure-Revealing In-Car Images
 
 This repository holds the code for team Mangojump's solution to Track A of the ISU-Challenge at ICSE 2027. The
-calibration statistics are also on Hugging Face:
-[`mangojumptw/isu2027-tracka`](https://huggingface.co/mangojumptw/isu2027-tracka).
+translator has no trained weights; its calibration statistics are the JSON files in `translator/`.
 
 `translator/` is the submission that the official evaluation ran.
 
