@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+runs/
+data/
+starterkit_track_a/
+.env
