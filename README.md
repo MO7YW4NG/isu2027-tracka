@@ -64,6 +64,8 @@ change structure, and that check is slow.
 ## Analysis
 
 ```bash
+python analysis/ablation_variants.py runs/ablation_variants   # one translator per removed component (Table II)
+ISU_ROOT=. python analysis/ablation.py                        # ablation table from the evaluated runs
 ISU_ROOT=. python analysis/fault_attribution.py mirage    # who is wrong when the answers differ (paper, RQ3)
 ```
 
