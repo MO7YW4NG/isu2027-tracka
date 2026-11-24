@@ -1,4 +1,7 @@
-"""Who is wrong (paper RQ3): fault attribution of differing features: generated answer g, real-photo answer r, label y.`nusage: ISU_ROOT=<root> python fault_attribution.py <run> ...  (reads <root>/runs/<run>/report_nosam.json)"""
+"""Who is wrong (paper RQ3): fault attribution of the differing features, over the features the official oracle compares
+(report 'feature_matches'): generated answer g, real-photo answer r, label y. An omitted answer counts as its own value,
+so it is always wrong; a null label counts as UNKNOWN, as the oracle does for 'baby'.
+usage: ISU_ROOT=<root> python fault_attribution.py <run> ...  (reads <root>/runs/<run>/report_nosam.json)"""
 import collections, json, os, sys
 ROOT = os.environ.get('ISU_ROOT', '.')
 R = os.path.join(ROOT, 'runs') + '/'
@@ -9,16 +12,15 @@ for run in sys.argv[1:]:
     scen = collections.Counter()
     for e in f['images']:
         lab = json.load(open(os.path.join(ROOT, 'data', 'labels') + '/' + e['image'] + '.json'))
-        y = {k: ('UNKNOWN' if v is None else v) for k, v in lab.items()}
-        g, r = e['prediction'], e['real_prediction']
+        g, r = e['generated_prediction'], e['real_prediction']
         kinds = set()
-        for k in g:
-            if str(g[k]) == str(r.get(k)):
+        for k, same in e['feature_matches'].items():
+            if same:
                 continue
-            yy = str(y.get(k))
-            if str(g[k]) != yy and str(r.get(k)) == yy:
+            gv, rv, yy = str(g.get(k, '<omitted>')), str(r.get(k, '<omitted>')), str(lab.get(k) if lab.get(k) is not None else 'UNKNOWN')
+            if gv != yy and rv == yy:
                 c = 'gen_wrong_real_right'
-            elif str(g[k]) == yy:
+            elif gv == yy:
                 c = 'gen_right_real_wrong'
             else:
                 c = 'both_wrong'
