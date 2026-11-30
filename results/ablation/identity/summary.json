@@ -1,0 +1,123 @@
+{
+ "name": "identity",
+ "spec": {
+  "base": "sub_identity"
+ },
+ "realism": {
+  "inception_score_mean": 1.477096438407898,
+  "inception_score_std": 0.35819166898727417,
+  "fid": 135.1500701904297,
+  "kid_mean": 0.1342894583940506,
+  "kid_std": 1.4290620242718433e-07,
+  "real_images": 30,
+  "generated_images": 30,
+  "exact_match": 0.0,
+  "correlation_coefficient": 0.6800210173234863,
+  "histogram_intersection": 0.6818767146776407,
+  "lbp_histogram_similarity": 0.8552988040123458,
+  "psnr": 13.195387149918764,
+  "ssim": 0.4610984616981863,
+  "normalized_mutual_information": 0.12264630875927682,
+  "fractal_dimension_similarity": 0.990363939523607,
+  "kl_divergence": 0.9767646714917604,
+  "mse": 3162.507584940844,
+  "vgg_perceptual_distance": 0.7816272775332133,
+  "glcm_texture_distance": 14.59583493727048,
+  "wasserstein_distance": 22.103754993998656
+ },
+ "seconds_per_scene": 0.23390000000000002,
+ "total_seconds": 7.017,
+ "wall_seconds": 644.8,
+ "is_mc_mean": 1.4320968105843057,
+ "is_mc_sd": 0.05097382099359456,
+ "fails": 12,
+ "fail_features": 17,
+ "testable_features": 263,
+ "missed": [
+  "00",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "09",
+  "12",
+  "14",
+  "15",
+  "17",
+  "21",
+  "22",
+  "23",
+  "24",
+  "26",
+  "29"
+ ],
+ "failing_by_scene": {
+  "sample_00000": [],
+  "sample_00001": [
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00002": [],
+  "sample_00003": [],
+  "sample_00004": [],
+  "sample_00005": [],
+  "sample_00006": [],
+  "sample_00007": [],
+  "sample_00008": [
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00009": [],
+  "sample_00010": [
+   "suitcase_location"
+  ],
+  "sample_00011": [
+   "driver_phone"
+  ],
+  "sample_00012": [],
+  "sample_00013": [
+   "driver_safety_belt"
+  ],
+  "sample_00014": [],
+  "sample_00015": [],
+  "sample_00016": [
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00017": [],
+  "sample_00018": [
+   "driver_phone"
+  ],
+  "sample_00019": [
+   "driver_phone"
+  ],
+  "sample_00020": [
+   "driver_phone",
+   "driver_safety_belt"
+  ],
+  "sample_00021": [],
+  "sample_00022": [],
+  "sample_00023": [],
+  "sample_00024": [],
+  "sample_00025": [
+   "driver_phone"
+  ],
+  "sample_00026": [],
+  "sample_00027": [
+   "driver_phone"
+  ],
+  "sample_00028": [
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00029": []
+ },
+ "env": {
+  "gpu": "NVIDIA L4",
+  "torch": "2.6.0+cu124",
+  "transformers": "4.57.6",
+  "python": "3.13.16"
+ }
+}

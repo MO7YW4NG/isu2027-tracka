@@ -1,0 +1,164 @@
+{
+ "name": "no_compose",
+ "spec": {
+  "drop": [
+   "^compose$"
+  ],
+  "base": "sub_ws"
+ },
+ "realism": {
+  "inception_score_mean": 1.2729284763336182,
+  "inception_score_std": 0.15597493946552277,
+  "fid": 149.2486572265625,
+  "kid_mean": 0.12868894636631012,
+  "kid_std": 1.918491960850588e-07,
+  "real_images": 30,
+  "generated_images": 30,
+  "exact_match": 0.0,
+  "correlation_coefficient": 0.885163427808759,
+  "histogram_intersection": 0.8919036994170099,
+  "lbp_histogram_similarity": 0.9420021862139919,
+  "psnr": 17.491827163510838,
+  "ssim": 0.5980031635411095,
+  "normalized_mutual_information": 0.1893949342564228,
+  "fractal_dimension_similarity": 0.9946455749468012,
+  "kl_divergence": 0.04964342298873137,
+  "mse": 1172.4957189000343,
+  "vgg_perceptual_distance": 0.5527757614850998,
+  "glcm_texture_distance": 12.939098309001839,
+  "wasserstein_distance": 5.738110360939643
+ },
+ "seconds_per_scene": 26.429133333333333,
+ "total_seconds": 792.874,
+ "wall_seconds": 1390.7,
+ "is_mc_mean": 1.2727345917245776,
+ "is_mc_sd": 0.031319255792153215,
+ "fails": 30,
+ "fail_features": 56,
+ "testable_features": 263,
+ "missed": [],
+ "failing_by_scene": {
+  "sample_00000": [
+   "baby_seat",
+   "driver_safety_belt"
+  ],
+  "sample_00001": [
+   "driver_safety_belt",
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00002": [
+   "baby_seat"
+  ],
+  "sample_00003": [
+   "driver_safety_belt"
+  ],
+  "sample_00004": [
+   "baby_seat"
+  ],
+  "sample_00005": [
+   "driver_safety_belt"
+  ],
+  "sample_00006": [
+   "driver_phone",
+   "driver_safety_belt"
+  ],
+  "sample_00007": [
+   "baby_seat",
+   "driver_safety_belt"
+  ],
+  "sample_00008": [
+   "baby_seat",
+   "driver_safety_belt",
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00009": [
+   "driver_phone"
+  ],
+  "sample_00010": [
+   "driver_phone",
+   "driver_safety_belt",
+   "suitcase_location"
+  ],
+  "sample_00011": [
+   "driver_phone"
+  ],
+  "sample_00012": [
+   "driver_safety_belt"
+  ],
+  "sample_00013": [
+   "baby_seat",
+   "driver_phone",
+   "driver_safety_belt"
+  ],
+  "sample_00014": [
+   "driver_safety_belt"
+  ],
+  "sample_00015": [
+   "driver_safety_belt"
+  ],
+  "sample_00016": [
+   "baby_seat",
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00017": [
+   "driver_phone"
+  ],
+  "sample_00018": [
+   "driver_phone"
+  ],
+  "sample_00019": [
+   "baby_seat",
+   "driver_phone",
+   "driver_safety_belt"
+  ],
+  "sample_00020": [
+   "baby_seat",
+   "driver_phone",
+   "driver_safety_belt"
+  ],
+  "sample_00021": [
+   "baby_seat",
+   "driver_safety_belt"
+  ],
+  "sample_00022": [
+   "driver_safety_belt"
+  ],
+  "sample_00023": [
+   "baby_seat"
+  ],
+  "sample_00024": [
+   "baby_seat"
+  ],
+  "sample_00025": [
+   "baby_seat",
+   "baby_seat_orientation",
+   "driver_phone"
+  ],
+  "sample_00026": [
+   "baby_seat"
+  ],
+  "sample_00027": [
+   "driver_phone",
+   "driver_safety_belt"
+  ],
+  "sample_00028": [
+   "baby_seat_orientation",
+   "driver_safety_belt",
+   "suitcase_location",
+   "suitcase_pose"
+  ],
+  "sample_00029": [
+   "driver_safety_belt",
+   "suitcase_location"
+  ]
+ },
+ "env": {
+  "gpu": "NVIDIA L4",
+  "torch": "2.6.0+cu124",
+  "transformers": "4.57.6",
+  "python": "3.13.16"
+ }
+}

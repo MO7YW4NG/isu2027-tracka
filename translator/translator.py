@@ -2,8 +2,10 @@
 appearance-only edits (illumination, clothing colour, screen glow) guided by the system under
 test. Geometry is never changed: every edit recolours or relights pixels in place.
 """
+import colorsys
 import io
 import json
+import math
 import time
 import zlib
 from pathlib import Path
@@ -69,6 +71,11 @@ def jpeg(x, q):
     Image.fromarray(np.clip(x, 0, 255).astype(np.uint8)).save(b, 'JPEG', quality=q)
     b.seek(0)
     return np.asarray(Image.open(b).convert('RGB'), np.float32)
+
+
+LCORR_KEEP = ['driver', 'passenger_codriver', 'passenger_rear_left', 'passenger_rear_right', 'driver_seatbelt',
+              'codriver_seatbelt', 'rear_left_seatbelt', 'rear_right_seatbelt', 'phone_codriver', 'cola_bottle',
+              'cola_can', 'suitcase', 'baby_seat', 'baby', 'driver_phone']
 
 
 class Scene:
@@ -353,7 +360,9 @@ CANDIDATES = {
 GROUP_EDITS = {'belt': ['belt_red', 'cloth_inv', 'belt_black'],
                'phone': ['phone_white', 'phone_red'],
                'baby': ['bseat_beige', 'baby_spot2'],
-               'suitcase': ['rear_bright', 'suit_yellow']}
+               'suitcase': ['rear_bright', 'suit_yellow'],
+               'push': ['llowres4_drv', 'desat5', 'drv_mono', 'hicon', 'lblur6_drv', 'seatg15', 'ggam115', 'gbr12'],
+               'seat': ['tc150_40', 'tc165_40', 'tc180_40', 'tc150_55', 'tc165_55', 'tc180_55']}
 
 DRV = ['driver', 'driver_seatbelt', 'driver_phone']
 RAREA = ['suitcase', 'baby_seat', 'baby']
@@ -387,6 +396,65 @@ for _n, _f in LOCAL.items():
                       ['suitcase|baby_seat|baby'] if _n.endswith('_rear') and 'drv' not in _n else ['driver'])
 
 
+# driver wash-out: sunlight / haze over the driver (appearance only; nothing added, removed or moved)
+WASH = {
+    'drv_hazesun': lambda B, sc: light_pool_r(local(B, sc, 0.6 * B + 0.4 * 230, DRV, dil=14, soft=12.0),
+                                              sc, ['driver'], 2.8, 30.0),
+    'drv_haze6': lambda B, sc: local(B, sc, 0.4 * B + 0.6 * 230, DRV, dil=14, soft=12.0),
+    'drv_lowcon': lambda B, sc: local(B, sc, 0.4 * B + 0.6 * B.mean(axis=(0, 1), keepdims=True), DRV, dil=14,
+                                      soft=12.0),
+}
+for _n, _f in WASH.items():
+    CANDIDATES[_n] = ((lambda f: lambda B, sc, sh, r: f(B, sc))(_f), ['driver'])
+
+# seat trim: the upholstery colour of the seats (a material change; shading kept, nothing added, removed or moved)
+TRIM = {'trim_teal1': (165, 0.8, 0.65), 'trim_teal2': (180, 0.8, 0.65), 'trim_green': (150, 0.8, 0.65),
+        'trim_dteal': (165, 0.55, 0.35), 'trim_dgreen': (150, 0.8, 0.5),
+        # dark, low-saturation blue-green upholstery (close to the real photos' seat tones)
+        'trim_150_40_40': (150, 0.4, 0.4), 'trim_165_40_40': (165, 0.4, 0.4), 'trim_180_40_40': (180, 0.4, 0.4),
+        'trim_150_55_40': (150, 0.55, 0.4), 'trim_165_55_30': (165, 0.55, 0.3), 'trim_150_40_30': (150, 0.4, 0.3)}
+for _n, (_h, _s, _v) in TRIM.items():
+    _c = tuple(int(round(255 * c)) for c in colorsys.hsv_to_rgb(_h / 360, _s, _v))
+    CANDIDATES[_n] = ((lambda c: lambda B, sc, sh, r: recolor(B, sc.mask(['seat']), c))(_c), ['seat'])
+
+
+def tint(x, m, rgb):
+    """Upholstery tint: the masked pixels keep their own luminance and take the hue / saturation of rgb."""
+    if not m.any():
+        return x
+    c = np.array(rgb, np.float32)
+    w = feather(m, 1.5)
+    return x * (1 - w) + np.clip(luma(x) * (c / (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2])), 0, 255) * w
+
+
+# chroma-only blue-green upholstery: the grey-level structure of the seat is untouched
+TINT = {'tc%d_%d' % (h, round(s * 100)): (h, s) for h in (25, 40, 60, 100, 150, 165, 180, 210)
+        for s in (0.25, 0.4, 0.55)}
+for _n, (_h, _s) in TINT.items():
+    _c = colorsys.hsv_to_rgb(_h / 360, _s, 1.0)
+    CANDIDATES[_n] = ((lambda c: lambda B, sc, sh, r: tint(B, sc.mask(['seat']), c))(_c), ['seat'])
+
+# exposure pushers (luminance only): brighter or darker upholstery, darker mid-tones, brighter exposure
+def region_gain(x, m, g):
+    if not m.any():
+        return x
+    w = feather(m, 2.0)
+    return x * (1 - w) + np.clip(x * g, 0, 255) * w
+
+
+CANDIDATES['seatg15'] = (lambda B, sc, sh, r: region_gain(B, sc.mask(['seat']), 1.5), ['seat'])
+CANDIDATES['seatg07'] = (lambda B, sc, sh, r: region_gain(B, sc.mask(['seat']), 0.7), ['seat'])
+CANDIDATES['ggam115'] = (lambda B, sc, sh, r: 255.0 * np.power(np.clip(B, 0, 255) / 255.0, 1.15), [])
+CANDIDATES['gbr12'] = (lambda B, sc, sh, r: np.clip(B * 1.12, 0, 255), [])
+
+# decision pushers: mild colour / contrast / detail changes that move near-tied answers (appearance only)
+PUSH = {
+    'desat5': lambda B, sc: 0.5 * B + 0.5 * np.repeat(luma(B), 3, -1),
+    'drv_mono': lambda B, sc: local(B, sc, np.repeat(luma(B), 3, -1), DRV, dil=14, soft=12.0),
+}
+for _n, _f in PUSH.items():
+    CANDIDATES[_n] = ((lambda f: lambda B, sc, sh, r: f(B, sc))(_f), ['driver'] if 'drv' in _n else [])
+
 # ---------------------------------------------------------------- translator
 class Translator:
     def __init__(self, device='cuda'):
@@ -398,6 +466,19 @@ class Translator:
         self.tau = cfg.get('tau', 0.98)
         self.max_calls = cfg.get('max_calls', 40)
         self.min_support = cfg.get('min_support', 3)
+        self.single_exact = cfg.get('single_exact', True)   # a leftover one-image chunk gets the exact check
+        self.resume = bool(cfg.get('resume', False))   # resume screening after an overturned early stop
+        # last resort for an empty child seat when no candidate fails on an absent object (see translate)
+        self.fb_seat = bool(cfg.get('fb_seat', False))
+        self.fb_p = float(cfg.get('fb_p', 0.9))              # 'no failure on an absent object' below this p
+        self.fb_hedge = bool(cfg.get('fb_hedge', False))     # also run it when the pick does not read a child seat
+        self.fb_accept = float(cfg.get('fb_accept', 0.95))   # a verified fallback pick at or above this p wins
+        self.fb_budget = float(cfg.get('fb_budget', 100.0))  # seconds per scene the fallback may run to
+        self.fb_tints = cfg.get('fb_tints', ['tc150_40', 'tc165_40', 'tc180_40', 'tc150_55', 'tc165_55', 'tc180_55',
+                                             'tc210_40', 'trim_180_40_40', 'trim_dgreen', 'trim_teal1'])
+        self.fb_blurs = cfg.get('fb_blurs', ['lmotion25_drv_rear', 'lmotion15_drv_rear', 'lblur6_drv_rear',
+                                             'lvmotion21_drv_rear', 'lblur4_rear', 'lblur6_drv', 'llowres4_drv'])
+        self.fb_luggage = cfg.get('fb_luggage', ['suit_yellow', 'rear_bright'])
         self.time_budget = cfg.get('time_budget', 75.0)   # seconds per scene (limit is 120)
         self.batch = max(1, int(cfg.get('batch', 8)))     # candidates screened per batched call
         self.max_verify = int(cfg.get('max_verify', 4))   # exact single-image calls per scene
@@ -427,6 +508,8 @@ class Translator:
         self.prep_pool = ThreadPoolExecutor(1)   # image preprocessing of the next batch while the model runs
         self.gain = json.loads((HERE / 'gain.json').read_text()) if (HERE / 'gain.json').exists() else None
         self._gain_cache = {}
+        self.lcorr = json.loads((HERE / 'lcorr.json').read_text()) if (HERE / 'lcorr.json').exists() else None
+        self._lcorr_cache = {}
         self.tone_q = json.loads((HERE / 'tone.json').read_text()) if (HERE / 'tone.json').exists() else None
         self._tone_cache = {}
         self.lam = float(cfg.get('lam', 0.0))            # realism: penalty per unit of mean change from the base
@@ -458,6 +541,17 @@ class Translator:
         # with NO / UNKNOWN at once. prior.json 'default_by_stem': per public scene, the share of numeric setups
         # where its real photo got that answer. An image answered the same way fails only outside that mode.
         self.default_mode = bool(cfg.get('default_mode', False))
+        # 'label': a feature fails when the real photo's answer is right and the generated image's is wrong
+        # (official rule since the evaluator update); 'differ': when the two answers differ (earlier rule)
+        self.fail_rule = cfg.get('fail_rule', 'differ')
+        self._truth = {}
+        # utility selection: log P(failure counted by the official check) - lam * calibrated realism cost; P mixes
+        # p_fail and the robust score (the decisive feature may not be testable on the hidden photo)
+        self.util_lam = float(cfg.get('util_lam', 0.0))
+        self.util_kappa = float(cfg.get('util_kappa', 0.3))
+        # the search's own estimate is over-confident in the middle and under-confident near certainty: a logistic
+        # recalibration of its logit, fitted on its past picks against the official rule on the public scenes
+        self.util_cal = cfg.get('util_cal')
         self.fallback = cfg.get('fallback', 'robust')   # without an eligible candidate: rank by 'robust' or 'p'
         self.default_by_stem = pj.get('default_by_stem', {})
         self._pi = 0.0
@@ -490,6 +584,29 @@ class Translator:
             f = np.stack([gaussian_filter(f[..., c], float(g.get("sigma", 0.7))) for c in range(3)], -1)
             self._gain_cache = {ck: f}   # one scene at a time
         return self._gain_cache[ck]
+
+    def luma_corr(self, x, stem, kind, s):
+        """Fine luma correction on 12-px cells from the public photos (the scene's own photo left out).
+        'A': luma times (mean photo / mean base output)^s, the camera's systematic brightness pattern;
+        'C': luma moved by s x (mean photo - this image) per cell."""
+        L = self.lcorr
+        if stem not in self._lcorr_cache:
+            keep = [i for i, t in enumerate(L['stems']) if t != stem]
+            self._lcorr_cache = {stem: (np.asarray(L['real'], np.float32)[keep].mean(0),
+                                        np.asarray(L['out'], np.float32)[keep].mean(0))}
+        R, O = self._lcorr_cache[stem]
+        h, w = x.shape[:2]
+        c = int(L['cell'])
+        up = lambda m: np.asarray(Image.fromarray(gaussian_filter(m, 0.7).astype(np.float32)).resize((w, h), Image.BICUBIC),
+                                  np.float32)
+        if kind == 'A':
+            return x * up(((R + 1) / (O + 1)) ** s)[..., None]
+        lum = x @ np.array([0.299, 0.587, 0.114], np.float32)
+        if (h, w) == (R.shape[0] * c, R.shape[1] * c):
+            own = lum.reshape(R.shape[0], c, R.shape[1], c).mean((1, 3))
+        else:   # another image size: cell means by area averaging onto the same grid
+            own = np.asarray(Image.fromarray(lum.astype(np.float32)).resize((R.shape[1], R.shape[0]), Image.BOX), np.float32)
+        return x + up(s * (R - own))[..., None]
 
     def tone_target(self, stem, reg=False):
         """Typical tone curve of the camera: median over the public real photos (the scene's own photo left
@@ -553,6 +670,16 @@ class Translator:
             elif op in ('tone', 'toner'):
                 if self.tone_q is not None:
                     x = self.tone(x, stem, op == 'toner')   # 'toner': curve of the scene's lighting regime
+            elif op.startswith('lcorrM'):
+                # as 'C', but kept off the people and objects (feathered segmentation mask): only the static cabin
+                # takes the camera's brightness pattern, the occupants keep their own shading
+                d = self.luma_corr(x, stem, 'C', float(op[6:])) - x
+                if sc is not None:
+                    f = np.asarray(feather(sc.mask(LCORR_KEEP, dil=3), 6.0), np.float32)
+                    d = d * (1 - f.reshape(f.shape[0], f.shape[1], 1))
+                x = x + d
+            elif op.startswith('lcorr'):
+                x = self.luma_corr(x, stem, op[5], float(op[6:]))
             elif op.startswith('adablur'):
                 x = self.adaptive_blur(x, stem, float(op[7:] or 1.0))
             elif op.startswith('blur'):
@@ -712,6 +839,20 @@ class Translator:
             out.append(q)
         return out
 
+    def feature_q(self, ctxs, tables, answers):
+        """Per scored feature, the probability that it does not fail. 'differ': P(same answer as the real photo).
+        'label': the label is known, so whether this image's answer is wrong is known; a wrong answer fails
+        when the real photo's answer is right, P = rho from the same public statistics (no fragility floor,
+        which would raise rho)."""
+        if self.fail_rule != 'label':
+            return self.same_probs(ctxs, tables, answers)
+        uf, self.use_frag = self.use_frag, False
+        try:
+            rho = self.same_probs(ctxs, tables, self._truth)
+        finally:
+            self.use_frag = uf
+        return [1.0 if str(norm(answers.get(k))) == self._truth.get(k) else 1.0 - r for k, r in zip(ctxs, rho)]
+
     def default_rate(self, stem):
         """Share of public real photos answered NO / UNKNOWN on every scored feature (the scene's own photo
         left out)."""
@@ -725,14 +866,14 @@ class Translator:
         feature, i.e. the failure must not hinge on one feature whose real-photo answer could be atypical."""
         if not answers:
             return (-1.0, -1.0, 0.0, 0)
-        qs = self.same_probs(ctxs, tables, answers)
+        qs = self.feature_q(ctxs, tables, answers)
         # groups: independent feature groups whose answer most likely differs from the real photo's
         groups = len({feature_group(k) for k, v in zip(ctxs, qs) if v < self.group_q})
         q = sorted(qs)
         pm = float(np.prod(q)) if q else 1.0
         flips = float(np.mean([1 - v for v in q])) if q else 0.0
         pr = pm / q[0] if q and q[0] > 0 else pm
-        if self._pi > 0:   # mixture: with probability pi the real photo gets the all-NO / UNKNOWN answer
+        if self._pi > 0 and self.fail_rule != 'label':   # mixture: with probability pi the real photo gets the all-NO / UNKNOWN answer
             if all(str(norm(answers.get(k))) in ('NO', 'UNKNOWN') for k in ctxs):
                 pm, pr = self._pi + (1 - self._pi) * pm, self._pi + (1 - self._pi) * pr
             else:
@@ -765,12 +906,12 @@ class Translator:
         a = self._ans.get(best)
         if not a:
             return []
-        qs = self.same_probs(ctxs, table, a)
+        qs = self.feature_q(ctxs, table, a)
         done = {feature_group(k) for k, v in zip(ctxs, qs) if v < self.group_q}
         todo = {feature_group(k) for k in ctxs} - done
         byg = {}
         for g, es in GROUP_EDITS.items():
-            if g in todo:
+            if g in todo or g in ('push', 'seat'):   # pushers / upholstery move near-tied answers of any group
                 byg[g] = [f'{best}+{e}' for e in es
                           if self.present(sc, CANDIDATES[e][1]) and e not in best.split('+')]
         # interleave the groups so a short list still covers every group
@@ -779,6 +920,15 @@ class Translator:
 
     def _prepare(self, futs):
         return self.sut.prepare([f.result() for f in futs])
+
+    @staticmethod
+    def _yes_margin(a, mg):
+        """How close an answer is to a child-seat YES: 99 when answered, else the logit margin of the YES
+        alternative at its decision (negative: NO preferred), -99 when the decision was not examined."""
+        if a.get('baby_seat') == 'YES':
+            return 99.0
+        ms = [m for (_d, kind, k, o, m) in (mg or []) if kind == 'value' and k == 'baby_seat' and o == 'YES']
+        return float(ms[0]) if ms else -99.0
 
     def render(self, name, B, sc, shirt, stem):
         parts = name.split('+')
@@ -861,6 +1011,10 @@ class Translator:
             return self.finished(B, stem)
         shirt = label.get('driver_tshirt_color') or 'BLACK'
         ctxs, table = self.contexts(label, sc), self.table(stem)
+        self._truth = {k: ('YES' if v else 'NO') if isinstance(v, bool) else str(norm(v))
+                       for k, v in label.items() if k in ctxs}
+        if 'baby' in ctxs and label.get('baby') is None:
+            self._truth['baby'] = 'UNKNOWN'
         self._pi = self.default_rate(stem)
         self._composed = False
         self._alt_done = False
@@ -870,14 +1024,40 @@ class Translator:
         gates = [self.stage_gate[i] if i < len(self.stage_gate) else None for i in range(len(stages))]
         bn = lambda n: n[:-2] if n.endswith('@t') else n
         stages = [st if st == ['compose'] else
-                  [n for n in st if bn(n) in CANDIDATES and self.present(sc, CANDIDATES[bn(n)][1])
+                  [n for n in st if all(bn(q) in CANDIDATES and self.present(sc, CANDIDATES[bn(q)][1]) for q in n.split('+'))
                    and (self.tone_ops or not n.endswith('@t'))] for st in stages]
         gates = [g for g, st in zip(gates, stages) if st]
         stages = [st for st in stages if st]
         names = [n for st in stages for n in st]
         rank = {n: i for i, n in enumerate(names)}
         cost = {}
-        if self.stages:
+        cst = lambda n: sum(self.cost.get(p, self.cost.get(bn(p), 0.0)) for p in n.split('+'))
+        if self.util_lam:
+            lam_, kap_ = self.util_lam, self.util_kappa
+            def key(sc_, n):
+                pf = (1 - kap_) * sc_[1] + kap_ * max(sc_[0], 0.0)
+                if self.util_cal:
+                    pf = min(max(pf, 1e-3), 1 - 1e-3)
+                    pf = 1.0 / (1.0 + math.exp(-(self.util_cal[0] * math.log(pf / (1 - pf)) + self.util_cal[1])))
+                return (round(math.log(max(pf, 1e-4)) - lam_ * cost.get(n, cst(n)), 4), -rank[n])
+
+            def settled(ci_):
+                # no candidate still to be checked can beat the best so far (log P <= 0, known costs)
+                if not screened:
+                    return False
+                bu = max(key(v[0], n)[0] for n, v in screened.items())
+                rest = [m for _, ch in chunks[ci_:] for m in ch]
+                if not rest:
+                    return True
+                bnd = []
+                for m in rest:
+                    if m == 'compose':
+                        b0 = max(screened, key=lambda n: key(screened[n][0], n))
+                        bnd.append(cst(b0) + min(self.cost.get(e, 0.0) for es in GROUP_EDITS.values() for e in es))
+                    else:
+                        bnd.append(cst(m))
+                return bu >= -lam_ * max(min(bnd), 0.0) - 1e-9   # noise-level negative costs ignored
+        elif self.stages:
             # threshold selection: a candidate is eligible when its failure is likely and does not hinge on a
             # single feature; among eligible ones the most realistic wins (lowest realism cost), then the one
             # expected to change the most features. Without an eligible candidate: the most likely failure.
@@ -897,6 +1077,7 @@ class Translator:
         else:
             key = lambda sc_, n: (round(sc_[0], 3), sc_[1], -rank[n])   # robust, then p_fail, then preference
         screened, calls, verified = {}, 0, {}
+        nver = 0   # targeted verifications (a leftover single-image chunk is screened exactly, outside this budget)
         # starting answer of the checks: the system's most common real-photo answer in each context (later
         # stages start from the base image's settled answer); fewer passes until the answer settles
         guess0 = dict(scored_features(label))
@@ -907,100 +1088,193 @@ class Translator:
                     guess0[k] = max(sorted(cnt), key=lambda a: cnt[a])
                     break
         self._ans = {}
+        self._ym = {}   # per candidate: logit margin of answering YES for the child seat (99: answered YES)
         # 1) screen every candidate (batched calls, an approximation of the check), in preference order
         t_batch = 0.0   # longest batched call so far: never start one that would overrun the budget
         chunks = [(si, st[i:i + self.batch]) for si, st in enumerate(stages) for i in range(0, len(st), self.batch)]
         ahead = {}   # renders of the next chunk, started while the current chunk is being checked
         prep_ahead = {}   # their image preprocessing (the processor's image part), also started ahead
         ci = -1
-        while ci + 1 < len(chunks):
-            ci += 1
-            si, chunk = chunks[ci]
-            if chunk == ['compose']:
-                if not screened or any(key(v[0], n)[0] == 1 for n, v in screened.items()):
-                    continue
+        for _pass in range(2 if self.resume else 1):
+            # a second pass only when screening stopped early on a screened estimate that the exact check
+            # then overturned: the verified scores replace the screened ones and screening goes on
+            stopped = False
+            while ci + 1 < len(chunks):
+                ci += 1
+                si, chunk = chunks[ci]
+                if chunk == ['compose']:
+                    if not screened or (not self.util_lam and any(key(v[0], n)[0] == 1 for n, v in screened.items())):
+                        continue
+                    if self.util_lam and settled(ci + 1) and settled(ci):
+                        continue
+                    if elapsed() + 1.25 * t_batch > self.time_budget:
+                        break
+                    chunk = self.compose(screened, key, ctxs, table, sc)
+                    if not chunk:
+                        continue
+                    rank.update({n: len(rank) + i for i, n in enumerate(chunk)})
+                    chunks[ci:ci + 1] = [(si, chunk[i:i + self.batch]) for i in range(0, len(chunk), self.batch)]
+                    chunk = chunks[ci][1]
                 if elapsed() + 1.25 * t_batch > self.time_budget:
                     break
-                chunk = self.compose(screened, key, ctxs, table, sc)
-                if not chunk:
+                if self.stages and ci and (self.early_stop or chunks[ci - 1][0] != si) and                     any(key(v[0], n)[0] == 1 for n, v in screened.items()):
+                    stopped = True   # a candidate qualified on its screened score
+                    break   # a candidate already qualifies (checked in preference order)
+                if self.util_lam and ci and settled(ci):
+                    stopped = True   # settled on screened scores
+                    break
+                if self.stages and ci and chunks[ci - 1][0] != si:
+                    if gates[si] is not None and screened and max(v[0][0] for v in screened.values()) >= gates[si]:
+                        stopped = True   # gated on screened scores
+                        break   # this stage is only for failures that still hinge on one feature
+                t0 = time.perf_counter()
+                futs = ahead.pop(ci, None) or [self.pool.submit(self.render, n, B, sc, shirt, stem) for n in chunk]
+                prep_f = prep_ahead.pop(ci, None)
+                if self.prefetch and ci + 1 < len(chunks) and chunks[ci + 1][1] != ['compose']:
+                    ahead[ci + 1] = [self.pool.submit(self.render, n, B, sc, shirt, stem) for n in chunks[ci + 1][1]]
+                    if self.scored and self.proxy_scale >= 1 and hasattr(self.sut, 'prepare'):
+                        prep_ahead[ci + 1] = self.prep_pool.submit(self._prepare, ahead[ci + 1])
+                imgs = [f.result() for f in futs]
+                if self.lam or self.alpha or self.stages:
+                    for n, im in zip(chunk, imgs):
+                        ps = n.split('+')
+                        ck = lambda p: p if p in self.cost else bn(p)   # an '@t' version may carry its own cost
+                        if all(ck(p) in self.cost for p in ps):
+                            cost[n] = sum(self.cost[ck(p)] for p in ps)
+                        else:
+                            cost[n] = float(np.abs(np.asarray(im, np.float32)
+                                                   - (self._BT if ps[0].endswith('@t') else B)).mean()) / 255.0
+                        if ps[0].endswith('@t'):
+                            cost[n] -= self.tone_bonus
+                if len(imgs) == 1 and self.max_verify and self.single_exact:   # a single image is the exact computation
+                    a = self.sut.classify(imgs[0], FEATURE_VALUES)
+                    calls += 1
+                    verified[chunk[0]] = (self.scores(ctxs, table, a), imgs[0], a)
+                    screened[chunk[0]] = (verified[chunk[0]][0], imgs[0])
                     continue
-                rank.update({n: len(rank) + i for i, n in enumerate(chunk)})
-                chunks[ci:ci + 1] = [(si, chunk[i:i + self.batch]) for i in range(0, len(chunk), self.batch)]
-                chunk = chunks[ci][1]
-            if elapsed() + 1.25 * t_batch > self.time_budget:
-                break
-            if self.stages and ci and (self.early_stop or chunks[ci - 1][0] != si) and                     any(key(v[0], n)[0] == 1 for n, v in screened.items()):
-                break   # a candidate already qualifies (checked in preference order)
-            if self.stages and ci and chunks[ci - 1][0] != si:
-                if gates[si] is not None and screened and max(v[0][0] for v in screened.values()) >= gates[si]:
-                    break   # this stage is only for failures that still hinge on one feature
-            t0 = time.perf_counter()
-            futs = ahead.pop(ci, None) or [self.pool.submit(self.render, n, B, sc, shirt, stem) for n in chunk]
-            prep_f = prep_ahead.pop(ci, None)
-            if self.prefetch and ci + 1 < len(chunks) and chunks[ci + 1][1] != ['compose']:
-                ahead[ci + 1] = [self.pool.submit(self.render, n, B, sc, shirt, stem) for n in chunks[ci + 1][1]]
-                if self.scored and self.proxy_scale >= 1 and hasattr(self.sut, 'prepare'):
-                    prep_ahead[ci + 1] = self.prep_pool.submit(self._prepare, ahead[ci + 1])
-            imgs = [f.result() for f in futs]
-            if self.lam or self.alpha or self.stages:
-                for n, im in zip(chunk, imgs):
-                    ps = n.split('+')
-                    if all(bn(p) in self.cost for p in ps):
-                        cost[n] = sum(self.cost[bn(p)] for p in ps)
-                    else:
-                        cost[n] = float(np.abs(np.asarray(im, np.float32)
-                                               - (self._BT if ps[0].endswith('@t') else B)).mean()) / 255.0
-                    if ps[0].endswith('@t'):
-                        cost[n] -= self.tone_bonus
-            if len(imgs) == 1 and self.max_verify:   # a single image is the exact computation
-                a = self.sut.classify(imgs[0], FEATURE_VALUES)
-                calls += 1
-                verified[chunk[0]] = (self.scores(ctxs, table, a), imgs[0], a)
-                screened[chunk[0]] = (verified[chunk[0]][0], imgs[0])
-                continue
-            q = imgs
-            if self.proxy_scale < 1:   # screening copies only; the returned image keeps its full size
-                w0, h0 = imgs[0].size
-                q = [im.resize((round(w0 * self.proxy_scale), round(h0 * self.proxy_scale)), Image.BILINEAR)
-                     for im in imgs]
-            alts = [[] for _ in imgs]
-            if self.scored:
-                prepared = None
-                if prep_f is not None:
-                    try:
-                        prepared = prep_f.result()
-                    except Exception:
-                        prepared = None
-                answers = self.sut.classify_batch_scored(q, FEATURE_VALUES, self._ans.get('base') or guess0,
-                                                         tie=self.tie, max_alt=self.max_alt, prepared=prepared)
-                alts = getattr(self.sut, 'last_alts', None) or alts
-            else:
-                answers = self.sut.classify_batch(imgs, FEATURE_VALUES)
-            for n, img, a, al in zip(chunk, imgs, answers, alts):
-                s_ = self.scores(ctxs, table, a)
-                for _m, a2 in al:   # the check may take a near-tied decision the other way: assume the worse
-                    s_ = tuple(min(x, y) for x, y in zip(s_, self.scores(ctxs, table, a2)))
-                screened[n] = (s_, img)
-                self._ans[n] = a
-            t_batch = max(t_batch, time.perf_counter() - t0)
-        for fs in ahead.values():   # renders no longer needed
-            for f in fs:
+                q = imgs
+                if self.proxy_scale < 1:   # screening copies only; the returned image keeps its full size
+                    w0, h0 = imgs[0].size
+                    q = [im.resize((round(w0 * self.proxy_scale), round(h0 * self.proxy_scale)), Image.BILINEAR)
+                         for im in imgs]
+                alts = [[] for _ in imgs]
+                margs = [[] for _ in imgs]
+                if self.scored:
+                    prepared = None
+                    if prep_f is not None:
+                        try:
+                            prepared = prep_f.result()
+                        except Exception:
+                            prepared = None
+                    answers = self.sut.classify_batch_scored(q, FEATURE_VALUES, self._ans.get('base') or guess0,
+                                                             tie=self.tie, max_alt=self.max_alt, prepared=prepared)
+                    alts = getattr(self.sut, 'last_alts', None) or alts
+                    margs = getattr(self.sut, 'last_margins', None) or margs
+                else:
+                    answers = self.sut.classify_batch(imgs, FEATURE_VALUES)
+                for n, img, a, al in zip(chunk, imgs, answers, alts):
+                    s_ = self.scores(ctxs, table, a)
+                    for _m, a2 in al:   # the check may take a near-tied decision the other way: assume the worse
+                        s_ = tuple(min(x, y) for x, y in zip(s_, self.scores(ctxs, table, a2)))
+                    screened[n] = (s_, img)
+                    self._ans[n] = a
+                    self._ym[n] = self._yes_margin(a, margs[chunk.index(n)])
+                t_batch = max(t_batch, time.perf_counter() - t0)
+            for fs in ahead.values():   # renders no longer needed
+                for f in fs:
+                    f.cancel()
+            for f in prep_ahead.values():
                 f.cancel()
-        for f in prep_ahead.values():
-            f.cancel()
-        # 2) verify the best-ranked candidates with the check's own single-image computation
-        order = sorted(screened, key=lambda n: key(screened[n][0], n), reverse=True)
-        for j, n in enumerate(order):
-            if n not in verified:
-                if calls >= self.max_verify or elapsed() > self.time_budget:
-                    break   # on slow hardware the budget can be spent before any verification
-                a = self.sut.classify(screened[n][1], FEATURE_VALUES)
-                calls += 1
-                verified[n] = (self.scores(ctxs, table, a), screened[n][1], a)
-            best_n = max(verified, key=lambda m: key(verified[m][0], m))
-            nxt = order[j + 1] if j + 1 < len(order) else None
-            if nxt is None or key(verified[best_n][0], best_n) >= key(screened[nxt][0], nxt):
-                break   # no remaining screened candidate can rank higher
+            ahead, prep_ahead = {}, {}
+            # 2) verify the best-ranked candidates with the check's own single-image computation
+            order = sorted(screened, key=lambda n: key(screened[n][0], n), reverse=True)
+            for j, n in enumerate(order):
+                if n not in verified:
+                    if nver >= self.max_verify or elapsed() > self.time_budget:
+                        break   # on slow hardware the budget can be spent before any verification
+                    a = self.sut.classify(screened[n][1], FEATURE_VALUES)
+                    calls += 1
+                    nver += 1
+                    verified[n] = (self.scores(ctxs, table, a), screened[n][1], a)
+                best_n = max(verified, key=lambda m: key(verified[m][0], m))
+                nxt = order[j + 1] if j + 1 < len(order) else None
+                if nxt is None or key(verified[best_n][0], best_n) >= key(screened[nxt][0], nxt):
+                    break   # no remaining screened candidate can rank higher
+            if not (stopped and verified and ci < len(chunks) and elapsed() + 1.25 * t_batch <= self.time_budget):
+                break
+            if not any(key(verified[m][0], m) < key(screened[m][0], m) for m in verified):
+                break
+            for m in verified:
+                screened[m] = (verified[m][0], verified[m][1])
+            ci -= 1   # the chunk at which screening stopped comes next
+        # 3) last resort: an empty child seat and no candidate that fails on an absent object. The SUT can be made to
+        #    read a child seat into the rear once the seat is recolored, the rear softened and the luggage stands out,
+        #    a narrow route that single edits do not reach. Tints are ranked by how close the SUT comes to a child-seat
+        #    YES, the closest are paired with the local blurs, then with luggage recoloring; a verified pick that fails
+        #    on the child seat replaces a pick whose failure rests on present objects only.
+        if self.fb_seat and self.scored and screened:
+            lab = dict(scored_features(label))
+            pool_ = verified or screened
+            cur = max(pool_, key=lambda m: key(pool_[m][0], m))
+            # hedge: also when the pick does not already read a child seat, since its failure may rest on present
+            # objects that the scene's real photo itself misreads (then they are not counted)
+            cur_a = (pool_[cur][2] if len(pool_[cur]) > 2 else None) or self._ans.get(cur) or {}
+            hedge = self.fb_hedge and cur_a.get('baby_seat') != 'YES'
+            if lab.get('baby_seat') == 'NO' and (pool_[cur][0][1] < self.fb_p or hedge) and elapsed() < self.fb_budget:
+                ok = lambda n: all(q in CANDIDATES for q in n.split('+'))
+
+                def fb_screen(names):
+                    names = [n for n in dict.fromkeys(names) if ok(n) and n not in screened]
+                    rank.update({n: len(rank) + i for i, n in enumerate(names) if n not in rank})
+                    for i_ in range(0, len(names), self.batch):
+                        if elapsed() > self.fb_budget:
+                            return
+                        ch = names[i_:i_ + self.batch]
+                        ims = list(self.pool.map(lambda n: self.render(n, B, sc, shirt, stem), ch))
+                        ans = self.sut.classify_batch_scored(ims, FEATURE_VALUES, self._ans.get('base') or guess0,
+                                                             tie=self.tie, max_alt=self.max_alt)
+                        als = getattr(self.sut, 'last_alts', None) or [[] for _ in ims]
+                        mgs = getattr(self.sut, 'last_margins', None) or [[] for _ in ims]
+                        for n, im, a, al, mg in zip(ch, ims, ans, als, mgs):
+                            s_ = self.scores(ctxs, table, a)
+                            for _m, a2 in al:
+                                s_ = tuple(min(x, y) for x, y in zip(s_, self.scores(ctxs, table, a2)))
+                            screened[n] = (s_, im)
+                            self._ans[n] = a
+                            self._ym[n] = self._yes_margin(a, mg)
+                            cost[n] = cst(n)
+                        if any(self._ym.get(n) == 99.0 for n in ch):
+                            return
+
+                hit = lambda ns: any(self._ym.get(n) == 99.0 for n in ns)
+                tints = [t for t in self.fb_tints if ok(t)]
+                fb_screen(tints)
+                top = sorted([t for t in tints if t in self._ym], key=lambda t: -self._ym[t])[:3]
+                if not hit(tints) and top:
+                    fb_screen([b_ + '+' + t for t in top for b_ in self.fb_blurs])
+                pairs = [b_ + '+' + t for t in top for b_ in self.fb_blurs if b_ + '+' + t in self._ym]
+                if not hit(tints + pairs) and top and lab.get('suitcase') == 'YES':
+                    trip = []
+                    for t in top:
+                        ps = [b_ for b_ in self.fb_blurs if b_ + '+' + t in self._ym]
+                        if ps:
+                            bb = max(ps, key=lambda b_: self._ym[b_ + '+' + t])
+                            trip += [b_ + '+' + t + '+' + g for b_ in dict.fromkeys([bb] + self.fb_blurs[:3])
+                                     for g in self.fb_luggage]
+                    fb_screen(trip)
+                cand = sorted([n for n in screened if self._ym.get(n) == 99.0 and n not in verified],
+                              key=lambda n: key(screened[n][0], n), reverse=True)[:2]
+                for n in cand:   # the exact check decides; the first confirmed child-seat failure is taken
+                    a = self.sut.classify(screened[n][1], FEATURE_VALUES)
+                    calls += 1
+                    verified[n] = (self.scores(ctxs, table, a), screened[n][1], a)
+                    if a.get('baby_seat') == 'YES' and verified[n][0][1] >= self.fb_accept:
+                        fb_pick = n
+                        break
+                else:
+                    fb_pick = None
+                if fb_pick is not None:
+                    verified = {fb_pick: verified[fb_pick]}   # the child-seat failure replaces the weaker pick
         if verified:
             best_name = max(verified, key=lambda m: key(verified[m][0], m))
             (best_r, best_p, *_), best, best_ans = verified[best_name]

@@ -1,0 +1,16 @@
+{
+ "full": {},
+ "no_lcorr": {"set": {"base_ops": ["lut", "gainr2", "win.15", "midd0.6", "toner", "adablur0.5"]}},
+ "no_expcal": {"set": {"base_ops": ["lut", "gain", "win.15", "midd0.6", "lcorrC0.5", "tone", "adablur0.5"],
+                       "finish_e2": null}},
+ "no_gain": {"set": {"base_ops": ["lut", "win.15", "midd0.6", "lcorrC0.5", "toner", "adablur0.5"],
+                     "tone_ops": ["lut", "win.3", "tone", "adablur1.0"]}},
+ "no_mid": {"set": {"base_ops": ["lut", "gainr2", "win.15", "lcorrC0.5", "toner", "adablur0.5"]}},
+ "no_second_base": {"drop": ["@t"]},
+ "no_compose": {"drop": ["^compose$"]},
+ "no_fallback": {"set": {"fb_seat": false}},
+ "no_utility": {"set": {"util_lam": 0.0}},
+ "no_recal": {"set": {"util_cal": null}},
+ "base_only": {"set": {"stages": [["base"]], "order": ["base"], "fb_seat": false}},
+ "identity": {"base": "analysis/identity_translator"}
+}

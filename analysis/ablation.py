@@ -1,37 +1,32 @@
-"""Paper ablation table (Table II): public 30 scenes, official evaluation without SAM. Each row removes one component of
-the submitted translator (variants from analysis/ablation_variants.py, translated and evaluated into runs/<name>).
-Prints failures, picks on the second base, mean seconds and the realism metrics.
-usage: ISU_ROOT=<root> python analysis/ablation.py   (reads <root>/runs/<name>/report_nosam.json and picks.jsonl)"""
+"""Paper ablation table (Table II) from runs/ablation/<variant>/ (eval/run_variants.py) and runs/robust/<setup>.json
+(eval/robust_eval.py). Prints failing scenes and features under the official setup (bf16, SDPA), failing scenes under
+the three other setups, seconds per scene and realism metrics, plus picks on the second base and the Inception Score.
+usage: python analysis/ablation.py [runs dir]"""
 import json
-import os
+import sys
 from pathlib import Path
 
-R = Path(os.environ.get('ISU_ROOT', '.')) / 'runs'
-ROWS = [('full system', 'mirage'), ('- exposure calibration', 'no_exposure_calibration'),
-        ('- gain field', 'no_gain_field'), ('- mid-band shrink', 'no_midband'),
-        ('- second base (@t)', 'no_second_base'), ('- composition stage', 'no_composition'),
-        ('- two-group rule', 'one_group'), ('- no-gain strip', 'keep_idle_edits'),
-        ('base appearance only', 'base_only')]
-K = ['fid', 'kid_mean', 'inception_score_mean', 'ssim', 'psnr', 'correlation_coefficient', 'histogram_intersection',
-     'lbp_histogram_similarity', 'glcm_texture_distance', 'vgg_perceptual_distance', 'fractal_dimension_similarity',
-     'kl_divergence', 'wasserstein_distance']
+R = Path(sys.argv[1] if len(sys.argv) > 1 else 'runs')
+ROWS = [('full system', 'full'), ('- luma correction', 'no_lcorr'), ('- exposure calibration', 'no_expcal'),
+        ('- gain field', 'no_gain'), ('- mid-band shrink', 'no_mid'), ('- second base', 'no_second_base'),
+        ('- composition', 'no_compose'), ('- child-seat stage', 'no_fallback'), ('- utility', 'no_utility'),
+        ('- recalibration', 'no_recal'), ('base appearance only', 'base_only'), ('identity translator', 'identity')]
+SETUPS = ['fp32-sdpa', 'bf16-eagerllm', 'fp16-sdpa']
+rob = {k: json.loads((R / 'robust' / f'{k}.json').read_text()) if (R / 'robust' / f'{k}.json').exists() else {}
+       for k in SETUPS}
 
-
-def flat(d, out):
-    for k, v in d.items():
-        if isinstance(v, dict):
-            flat(v, out)
-        elif isinstance(v, (int, float)):
-            out.setdefault(k.replace('realism_', ''), v)
-    return out
-
-
-print('%-22s %4s %3s %5s ' % ('row', 'fail', '@t', 's') + ' '.join('%8s' % k[:8] for k in K))
-for name, run in ROWS:
-    r = json.loads((R / run / 'report_nosam.json').read_text())
-    m = flat(r['realism_raw'], {})
-    f = r['failure_raw'].get('failures')
-    L = [json.loads(x) for x in (R / run / 'picks.jsonl').read_text().splitlines() if x.strip()]
-    nt = sum('@t' in x['pick'] for x in L)
-    s = sum(x.get('seconds', 0) for x in L) / len(L)
-    print('%-22s %4s %3d %5.2f ' % (name, f, nt, s) + ' '.join('%8.4g' % m.get(k, float('nan')) for k in K))
+print(f"{'configuration':23s} fail feat {'robust':10s}    s   SSIM  Corr    KL    FID   KID   Hist    IS  2nd")
+for label, run in ROWS:
+    d = R / 'ablation' / run
+    if not (d / 'summary.json').exists():
+        print(f'{label:23s} (not run)')
+        continue
+    s = json.loads((d / 'summary.json').read_text())
+    m = s['realism']
+    picks = [json.loads(x) for x in (d / 'picks.jsonl').read_text().splitlines() if x.strip()] \
+        if (d / 'picks.jsonl').exists() else []
+    second = sum('@t' in p['pick'] for p in picks)
+    robust = ','.join(str(rob[k].get(run, {}).get('failures', '-')) for k in SETUPS)
+    print(f"{label:23s} {s['fails']:4d} {s['fail_features']:4d} {robust:10s} {s['seconds_per_scene']:5.1f} "
+          f"{m['ssim']:.3f} {m['correlation_coefficient']:.3f} {m['kl_divergence']:.3f} {m['fid']:6.1f} "
+          f"{m['kid_mean']:.3f} {m['histogram_intersection']:.3f} {s['is_mc_mean']:.3f} {second:4d}")
