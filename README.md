@@ -12,8 +12,8 @@ translator/   the submitted translator: translator.py, sut.py, Dockerfile, ta_pa
               files gain.json, tone.json, lcorr.json, prior.json (see translator/README.md)
 stats/        builders of the statistics files from the 30 public photo pairs
 eval/         the official evaluation without the SAM step, the variant runner and the numeric-robustness check
-analysis/     the ablation variants (with the identity translator) and the scripts for Table II and RQ3
-results/      the recorded runs behind Table II and RQ3
+analysis/     the ablation variants (with the identity translator) and the scripts for Table II, RQ3 and SAM IoU
+results/      the recorded runs behind Table II, RQ3 and SAM IoU
 ```
 
 ## Setup
@@ -64,8 +64,8 @@ python translate_cli.py --translator-dir ../translator --data-dir ../data --outp
 python ../eval/eval_nosam.py ../runs/mirage                                # -> runs/mirage/report_nosam.json
 ```
 
-`eval_nosam.py` runs the official evaluator's functions without the SAM structure check. Appearance-only edits do not
-change structure, and that check is slow.
+`eval_nosam.py` runs the official evaluator's functions without the SAM structure check, which is slow.
+`analysis/sam.py` runs that check separately (see below).
 
 ## Ablation (Table II)
 
@@ -85,6 +85,20 @@ python analysis/rq3.py runs             # RQ3: which features the SUT reads corr
 `summary.json`, the evaluator's `report.json` and the translator's pick log `picks.jsonl` per variant, and the
 robustness answers per setup. `python analysis/ablation.py results` and `python analysis/rq3.py results` print the
 paper's numbers from them.
+
+## SAM IoU (RQ1)
+
+`analysis/sam.py` runs the official SAM structure check on the 30 public scenes and compares the render with the real
+photo, the base appearance and the final configuration. It re-renders both translations without the system under
+test, the final configuration from the picks it recorded, and checks each image against the recorded per-image MSE,
+so the recorded runs suffice:
+
+```bash
+python analysis/sam.py results runs/sam.json
+```
+
+`results/sam.json` holds the run behind the paper (RTX 3070, PyTorch 2.14.1, transformers 4.57.6). The photos are
+not pixel-aligned with their renders, so their IoU also measures that misalignment.
 
 Tables I and III are the organizers' official evaluations of our leaderboard submissions on the 30 withheld scenes.
 

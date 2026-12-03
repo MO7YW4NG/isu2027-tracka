@@ -1,0 +1,250 @@
+{
+ "mean": {
+  "real_resized": 0.2878073064338153,
+  "real_native": 0.28607381952911093,
+  "base": 0.6342868167468656,
+  "full": 0.5954902529525612
+ },
+ "images": [
+  {
+   "image": "sample_00000",
+   "pick": "tc165_40+drv_mono",
+   "real_resized": 0.3346680289098133,
+   "real_native": 0.3116095515647505,
+   "base": 0.6333386952947373,
+   "full": 0.5185515902138145
+  },
+  {
+   "image": "sample_00001",
+   "pick": "lmotion15_drv_rear",
+   "real_resized": 0.2749208892202185,
+   "real_native": 0.2769573760369939,
+   "base": 0.601637915807719,
+   "full": 0.5900342478754936
+  },
+  {
+   "image": "sample_00002",
+   "pick": "lvmotion21_drv_rear+trim_dgreen",
+   "real_resized": 0.28864886687659613,
+   "real_native": 0.28613831752049085,
+   "base": 0.4697269416860733,
+   "full": 0.41988923561022695
+  },
+  {
+   "image": "sample_00003",
+   "pick": "lmotion25_drv_rear+phone_white",
+   "real_resized": 0.2762079075550382,
+   "real_native": 0.2989511990415451,
+   "base": 0.6234395067758063,
+   "full": 0.593858304656086
+  },
+  {
+   "image": "sample_00004",
+   "pick": "tc210_40+llowres4_drv+phone_white+desat5",
+   "real_resized": 0.3850849360180359,
+   "real_native": 0.3495988592929654,
+   "base": 0.5837748151532114,
+   "full": 0.5380539431840888
+  },
+  {
+   "image": "sample_00005",
+   "pick": "lmotion25_drv_rear+hicon",
+   "real_resized": 0.35711921482321196,
+   "real_native": 0.3728950451511955,
+   "base": 0.5970581970685733,
+   "full": 0.5870346797201565
+  },
+  {
+   "image": "sample_00006",
+   "pick": "lmotion25_drv_rear",
+   "real_resized": 0.2732158422358326,
+   "real_native": 0.2502353637247418,
+   "base": 0.5777518551288694,
+   "full": 0.5202325140358931
+  },
+  {
+   "image": "sample_00007",
+   "pick": "loc_mix3+phone_white",
+   "real_resized": 0.30466104970838803,
+   "real_native": 0.3054173779042003,
+   "base": 0.6525708315202133,
+   "full": 0.6611449597490606
+  },
+  {
+   "image": "sample_00008",
+   "pick": "loc_mix3+phone_white",
+   "real_resized": 0.2777734046073735,
+   "real_native": 0.2904347289308693,
+   "base": 0.6730912439078593,
+   "full": 0.692768220837649
+  },
+  {
+   "image": "sample_00009",
+   "pick": "lmotion25_drv_rear+llowres4_drv",
+   "real_resized": 0.24864310467486558,
+   "real_native": 0.23941820330130337,
+   "base": 0.6509315601885969,
+   "full": 0.5855104650735921
+  },
+  {
+   "image": "sample_00010",
+   "pick": "lmotion25_drv_rear",
+   "real_resized": 0.262938188956555,
+   "real_native": 0.22084037278477867,
+   "base": 0.6910173001126776,
+   "full": 0.5506401019416372
+  },
+  {
+   "image": "sample_00011",
+   "pick": "lmotion15_drv_rear",
+   "real_resized": 0.3240112180755706,
+   "real_native": 0.2766663308777825,
+   "base": 0.6020838151800297,
+   "full": 0.5569956299212726
+  },
+  {
+   "image": "sample_00012",
+   "pick": "lblur6_drv",
+   "real_resized": 0.25755551283766837,
+   "real_native": 0.2849149556903055,
+   "base": 0.6535255698380052,
+   "full": 0.5572051414495396
+  },
+  {
+   "image": "sample_00013",
+   "pick": "lmotion15_drv_rear",
+   "real_resized": 0.24600436835656936,
+   "real_native": 0.23613171257603496,
+   "base": 0.6584339922421593,
+   "full": 0.5600168218076856
+  },
+  {
+   "image": "sample_00014",
+   "pick": "base",
+   "real_resized": 0.2700619241583657,
+   "real_native": 0.287347388028174,
+   "base": 0.7554399838983141,
+   "full": 0.7554399838983141
+  },
+  {
+   "image": "sample_00015",
+   "pick": "lblur6_drv",
+   "real_resized": 0.2400767136611057,
+   "real_native": 0.2230035420578169,
+   "base": 0.5753996986119567,
+   "full": 0.6239042319206706
+  },
+  {
+   "image": "sample_00016",
+   "pick": "lmotion25_drv_rear",
+   "real_resized": 0.275841382721207,
+   "real_native": 0.29439640657139554,
+   "base": 0.6802151787137725,
+   "full": 0.632727898617892
+  },
+  {
+   "image": "sample_00017",
+   "pick": "lmotion25_drv_rear",
+   "real_resized": 0.30575107028912724,
+   "real_native": 0.3076040178001213,
+   "base": 0.5904844647418973,
+   "full": 0.5892243176404008
+  },
+  {
+   "image": "sample_00018",
+   "pick": "lmotion15_drv_rear+gbr12",
+   "real_resized": 0.3125253611643071,
+   "real_native": 0.2953520036394033,
+   "base": 0.6184787696027328,
+   "full": 0.5677034653880192
+  },
+  {
+   "image": "sample_00019",
+   "pick": "lmotion25_drv_rear",
+   "real_resized": 0.24235213797313238,
+   "real_native": 0.2694137678013772,
+   "base": 0.6993731001930152,
+   "full": 0.6410031487151476
+  },
+  {
+   "image": "sample_00020",
+   "pick": "lmotion15_drv_rear",
+   "real_resized": 0.25707528532825424,
+   "real_native": 0.27996300194543505,
+   "base": 0.770389005182313,
+   "full": 0.7575731437918809
+  },
+  {
+   "image": "sample_00021",
+   "pick": "lmotion25_drv_rear",
+   "real_resized": 0.2803009531372841,
+   "real_native": 0.28555102578840785,
+   "base": 0.7377159958612932,
+   "full": 0.6270023670024463
+  },
+  {
+   "image": "sample_00022",
+   "pick": "drv_lowcon",
+   "real_resized": 0.2956675672725896,
+   "real_native": 0.29385048657565926,
+   "base": 0.7041046609472768,
+   "full": 0.6453171588389143
+  },
+  {
+   "image": "sample_00023",
+   "pick": "tc210_40+llowres4_drv",
+   "real_resized": 0.23676501877723627,
+   "real_native": 0.24736244156904977,
+   "base": 0.5397908173450446,
+   "full": 0.484907263591938
+  },
+  {
+   "image": "sample_00024",
+   "pick": "tc180_40+drv_mono+phone_white",
+   "real_resized": 0.33425053690481316,
+   "real_native": 0.3450128377472459,
+   "base": 0.5175372126645938,
+   "full": 0.4578923659539629
+  },
+  {
+   "image": "sample_00025",
+   "pick": "lmotion15_drv_rear",
+   "real_resized": 0.28855007145756345,
+   "real_native": 0.2771930878048591,
+   "base": 0.7500478052684367,
+   "full": 0.6714929970550408
+  },
+  {
+   "image": "sample_00026",
+   "pick": "tc180_40+drv_mono+phone_white",
+   "real_resized": 0.24076990159275274,
+   "real_native": 0.2504819950962132,
+   "base": 0.4651617574699311,
+   "full": 0.46524065176335466
+  },
+  {
+   "image": "sample_00027",
+   "pick": "loc_mix1@t",
+   "real_resized": 0.33774870066793417,
+   "real_native": 0.3061300870677963,
+   "base": 0.6101176769923369,
+   "full": 0.703218868944617
+  },
+  {
+   "image": "sample_00028",
+   "pick": "lmotion25_drv_rear+ggam115",
+   "real_resized": 0.32471134903301935,
+   "real_native": 0.3189458824218402,
+   "base": 0.6434675591935876,
+   "full": 0.6076252935631035
+  },
+  {
+   "image": "sample_00029",
+   "pick": "base",
+   "real_resized": 0.2803186860200308,
+   "real_native": 0.3003972195605743,
+   "base": 0.7024985758149339,
+   "full": 0.7024985758149339
+  }
+ ]
+}
