@@ -1,4 +1,4 @@
-# Mirage: Camera Calibration and Prior-Guided Search for Failure-Revealing In-Car Images
+# Mirage: Realism from the Camera, Failures from the Edits
 
 This repository holds the code for team Mangojump's solution to Track A of the ISU-Challenge at ICSE 2027. The
 translator has no trained weights. Its calibration statistics are the JSON files in `translator/`.
