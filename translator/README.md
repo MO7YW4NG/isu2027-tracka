@@ -74,20 +74,30 @@ of the input size. It uses the simulated image, the scene `label`, and the `segm
    - Near ties (`tie`): the code can also score a candidate by the worse answer obtained when its closest
      decisions are taken the other way. This submission sets `tie` to 0, so each candidate is scored by its
      settled answer alone.
-   - Score of an answer: the probability that the answers differ from the system's answers on a real photo of
-     the same scene (`prior.json`), and the same without the single most decisive feature.
-   - Feature groups: features that look at the same object form one group (phone; belt; co-driver seat
-     objects; suitcase; child seat and baby; passengers). A group counts as differing when one of its features
-     has a probability below `group_q` of getting the same answer as on a real photo.
-   - A candidate qualifies when both scores pass the thresholds (`tau_p`, `tau_r`) and at least `min_groups`
-     groups differ. Among qualifying candidates, the one with the lowest realism cost (`cost`) is returned
-     (`@t` candidates get a small advantage, `tone_bonus`), then the one expected to change more features.
-     Without a qualifying candidate, the one with the most differing groups is returned.
-   - Composition stage (`compose` in `stages`): when no candidate qualifies yet, the best candidate so far is
-     combined with local edits aimed at the groups that do not differ yet (`GROUP_EDITS`: belt and clothes
-     colour, phone colour, child seat colour and lighting, rear-seat lighting and suitcase colour), and these composites
-     are checked. A second composition stage runs only if the first one improved the best candidate.
-   - The search stops after 75 s per scene; the limit is 120 s.
+   - Score of an answer (`fail_rule`: `label`): the estimated chance `p` that the scene fails, that is, that at
+     least one feature the answer gets wrong against the label is answered correctly on the scene's real photo.
+     The chance per feature comes from the system's answers on the public real photos in the same labeled
+     context (`prior.json`, paper Section II-C). The robust score `p_r` is the same without the single most
+     decisive feature.
+   - Selection (`util_lam` > 0, the submitted setting). The two scores are mixed as `(1 - util_kappa) p +
+     util_kappa p_r` and recalibrated by `util_cal` = (a, b) on the logit scale, giving `p~`. Each candidate's
+     utility is `log p~ - util_lam * cost`, where `cost` sums the realism costs of its edits. The candidate with
+     the highest utility is returned. Screening stops once no unchecked candidate could beat the best even with
+     `p~` = 1. Up to `max_verify` top candidates are then re-checked by greedy decoding, and with `resume` the
+     screening continues if the re-check overturns the estimate it stopped on.
+   - The threshold rule (`tau_p`, `tau_r`, `min_groups`, feature groups below `group_q`) is used only when
+     `util_lam` is 0. It is the ablation "- utility (thresholds)" in the paper's Table II.
+   - Composition stage (`compose` in `stages`): the best candidate so far is combined with local edits aimed at
+     the feature groups whose answer does not differ yet from the most likely real-photo answer (`GROUP_EDITS`:
+     belt and clothes colour, phone colour, child seat colour and lighting, rear-seat lighting and suitcase
+     colour), and these composites are checked. A second composition stage runs only if the first one improved
+     the best candidate.
+   - Child-seat stage (`fb_seat`): for a scene labelled with no child seat whose pick is unlikely to fail
+     (`p` below `fb_p`), the tints that bring the system closest to answering a child seat are combined with
+     local blurs and, with a suitcase present, luggage recolouring. A verified pick that reports a child seat
+     replaces the earlier pick.
+   - Time limits: screening stops when the next batch would end after `time_budget` (75 s per scene). The
+     child-seat stage may run until `fb_budget` (100 s per scene). The challenge limit is 120 s.
    - If anything fails, the base appearance is returned.
 
 ## Data used
